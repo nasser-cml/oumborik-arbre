@@ -1,0 +1,68 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function connecte() { return request.auth != null && request.auth.token.email_verified == true; }
+    function admin() { return connecte() && request.auth.token.email.lower() in ['ADRESSE_ADMIN']; }
+    function ok() {
+      return admin() || (connecte() && get(/databases/$(db)/documents/membres/$(request.auth.uid)).data.etat == 'ok');
+    }
+    // Fiche modifiable : sans membre inscrit, la sienne, ou celle d'une personne décédée.
+    function libre(d) { return d.par == '' || d.par == request.auth.uid || d.dd == 1; }
+    function prend(id) {
+      return request.resource.data.par == request.auth.uid
+        && getAfter(/databases/$(db)/documents/membres/$(request.auth.uid)).data.fiche == id;
+    }
+    function jour(d) { return d is string && d.matches('([0-9]{4}(-[0-9]{2}(-[0-9]{2})?)?)?'); }
+    function idOk(id) { return id.matches('[a-z0-9]{8,40}'); }
+
+    match /membres/{uid} {
+      allow get: if admin() || (request.auth != null && request.auth.uid == uid);
+      allow list, delete: if admin();
+      allow create: if admin() || (connecte() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nom', 'email', 'etat', 'fiche', 't'])
+        && request.resource.data.etat == 'attente' && request.resource.data.fiche == ''
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.nom is string && request.resource.data.nom.size() <= 120
+        && request.resource.data.t == request.time);
+      allow update: if admin() || (request.auth != null && request.auth.uid == uid && ok()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fiche'])
+        && request.resource.data.fiche is string && request.resource.data.fiche.size() <= 40);
+    }
+
+    match /personnes/{id} {
+      function valide(d) {
+        return idOk(id) && d.keys().hasOnly(['nom', 'prenom', 'sexe', 'dn', 'ln', 'dd', 'dc', 'photo', 't', 'del', 'into', 'par', 'm'])
+          && d.nom is string && d.nom.size() <= 80 && d.prenom is string && d.prenom.size() <= 80
+          && d.ln is string && d.ln.size() <= 120 && d.sexe in ['', 'H', 'F'] && d.dd in [0, 1]
+          && jour(d.dn) && jour(d.dc) && d.photo is int && d.t is int && d.par is string
+          && d.get('del', 0) in [0, 1] && (!('into' in d) || idOk(d.into)) && d.m == request.time;
+      }
+      allow read: if ok();
+      allow create: if ok() && valide(request.resource.data)
+        && (request.resource.data.par == '' || prend(id));
+      allow update: if ok() && valide(request.resource.data)
+        && (admin() || (libre(resource.data)
+          && (request.resource.data.par == resource.data.par
+            || (resource.data.par == request.auth.uid && request.resource.data.par == '')
+            || (resource.data.par == '' && prend(id)))));
+    }
+
+    match /liens/{id} {
+      allow read: if ok();
+      allow create, update: if ok() && id.matches('[PC][|][a-z0-9]{8,40}[|][a-z0-9]{8,40}')
+        && request.resource.data.keys().hasOnly(['t', 'del', 'm'])
+        && request.resource.data.t is int && request.resource.data.get('del', 0) in [0, 1]
+        && request.resource.data.m == request.time;
+    }
+
+    match /photos/{id} {
+      function fiche() { return /databases/$(db)/documents/personnes/$(id); }
+      function permis() { return ok() && (admin() || !exists(fiche()) || libre(get(fiche()).data)); }
+      allow get: if ok();
+      allow create, update: if idOk(id) && permis() && request.resource.data.keys().hasOnly(['d'])
+        && request.resource.data.d is string && request.resource.data.d.size() < 400000
+        && request.resource.data.d[0:23] == 'data:image/jpeg;base64,';
+      allow delete: if permis();
+    }
+  }
+}
