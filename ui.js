@@ -91,18 +91,14 @@ function racine(v) { pile = [{ v: v }]; dessiner(); }
 window.retour = function () {
   if ($('#modal').innerHTML) { fermer(); return true; }
   if (pile.length > 1) { pile.pop(); dessiner(); return true; }
-  if (pile[0] && pile[0].v !== 'arbre' && moi) { racine('arbre'); return true; }
+  if (pile[0] && pile[0].v !== 'accueil') { racine('accueil'); return true; }
   return false;
 };
 function tete(t, back, extra) {
   return '<header>' + (back ? '<button data-a="retour" aria-label="Retour">' + ico('back') + '</button>' : '') + '<h1>' + (back || t === APPLI ? '' : '<small>' + APPLI + '</small>') + esc(t) + '</h1>' + (extra || '') + '</header>';
 }
-function bas(v) {
-  var n0 = EL && admin() ? T.membres().filter(function (m) { return m.etat === 'attente'; }).length : 0;
-  return '<nav>' + [['arbre', 'arbre', 'Arbre'], ['gens', 'gens', 'Membres'], ['part', 'part', 'Partager']].map(function (n) {
-    return '<button data-a="onglet" data-v="' + n[0] + '" class="' + (v === n[0] ? 'on' : '') + '">' + ico(n[1]) + n[2] + (n0 && n[0] === 'part' ? ' (' + n0 + ')' : '') + '</button>';
-  }).join('') + '</nav>';
-}
+function bas(v) { return window.Barre(v, { deconnexion: EL }); }
+function connu() { return !!(moi && A.get(moi)); }
 var V = {};
 function dessiner() {
   while (pile.length > 1 && pile[pile.length - 1].id && !A.get(pile[pile.length - 1].id)) pile.pop();
@@ -112,10 +108,9 @@ function dessiner() {
   var m = $('main'); if (m && c.y) m.scrollTop = c.y;
 }
 
-V.accueil = function () {
-  return window.Accueil('<h1>' + APPLI + '</h1><p>Commencez par votre fiche, puis ajoutez vos proches. Les cousins et les neveux se trouvent tout seuls.</p>' +
-    '<button class="btn p" data-a="inscrire">Créer ma fiche</button>' + (admin() ? '<button class="btn" data-a="importer">' + (EL ? 'Reprendre une copie de l’arbre' : 'J’ai reçu l’arbre d’un proche') + '</button>' : '') +
-    '<p class="soft" style="margin-top:14px">' + (EL ? 'Vos fiches sont gardées en ligne. Seules les personnes acceptées par l’administrateur les voient.' : WEB ? 'Version d’essai. Vos fiches restent dans ce navigateur, sur cet appareil. Il peut les effacer : ne comptez pas encore dessus pour garder votre arbre.' : 'Tout reste dans ce téléphone. Rien n’est envoyé sans vous.') + '</p>');
+V.accueil = function () { return window.Accueil.maison({ alertes: demandes().length + doublons().length, deconnexion: EL }); };
+V.apropos = function () {
+  return tete('À propos') + '<main>' + window.Accueil.apropos(EL ? 'ligne' : WEB ? 'web' : 'tel') + '<button class="btn" data-a="reglages" style="margin:0">Réglages et partage</button></main>' + bas('apropos');
 };
 V.qui = function (c) {
   return tete('Qui êtes-vous ?', pile.length > 1) + '<main><p>Touchez votre nom si vous êtes déjà dans l’arbre.</p>' + chercheur(c, 'cestmoi') +
@@ -138,7 +133,7 @@ function liste(c, act) {
 }
 V.gens = function (c) {
   var n = A.all().filter(function (i) { return !A.isBlank(i); }).length;
-  return tete('Membres (' + n + ')') + '<main>' + chercheur(c, 'fiche') + '</main>' + bas('gens');
+  return tete('Famille (' + n + ')') + '<main><div class="add" style="margin-bottom:14px"><button class="btn" data-a="familles">Voir par famille</button><button class="btn p" data-a="membre">Ajouter un membre</button></div>' + chercheur(c, 'fiche') + '</main>' + bas('gens');
 };
 
 V.fiche = function (c) {
@@ -284,33 +279,157 @@ V.choisir = function (c) {
   return tete(c.fusion ? 'Choisir le doublon' : 'Choisir une personne', true) + '<main>' + (c.fusion ? '<p>Quelle fiche désigne la même personne que <b>' + esc(nom(c.fusion)) + '</b> ?</p>' : options(c.f)) + chercheur(c, 'choisi') + '</main>';
 };
 
+/* ---- familles, ajout guidé, statistiques, rapports ---- */
+function vrais() { return A.all().filter(function (i) { return !A.isBlank(i); }); }
+function rien(t, back, v) { return tete(t, back) + '<main><div class="box centre"><h2>L’arbre est encore vide</h2><p>Créez d’abord votre fiche.</p><button class="btn p" data-a="commencer">Commencer</button></div></main>' + bas(v); }
+function compter(l, f) {
+  var m = {};
+  l.forEach(function (i) { var t = f(A.get(i), i), k = O.norm(t || ''); if (!k) return; (m[k] = m[k] || { k: k, t: t, l: [] }).l.push(i); });
+  return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.l.length - a.l.length || a.t.localeCompare(b.t, 'fr'); });
+}
+function pers(n) { return n + (n > 1 ? ' personnes' : ' personne'); }
+V.familles = function () {
+  var f = compter(vrais(), function (p) { return p.nom; }), a = connu() ? O.norm(A.get(moi).nom) : '';
+  if (!f.length) return rien('Mes familles', true, 'gens');
+  return tete('Mes familles (' + f.length + ')', true) + '<main><p>Les membres de l’arbre, réunis par nom de famille.</p>' + f.map(function (x) {
+    return '<button class="row ' + (x.k === a ? 'me' : '') + '" data-a="famille" data-k="' + esc(x.k) + '"><span class="av">' + esc(x.t[0].toUpperCase()) + '</span><span style="flex:1;min-width:0"><b>' + esc(x.t) + '</b><small>' + pers(x.l.length) + (x.k === a ? ' · votre famille' : '') + '</small></span></button>';
+  }).join('') + '</main>' + bas('gens');
+};
+function naissance(a, b) { a = A.get(a).dn || '9'; b = A.get(b).dn || '9'; return a < b ? -1 : a > b ? 1 : 0; }
+V.famille = function (c) {
+  var l = vrais().filter(function (i) { return O.norm(A.get(i).nom) === c.k; }).sort(naissance), max = c.max || 100;
+  if (!l.length) return rien('Famille', true, 'gens');
+  c.aine = aine(l);
+  return tete('Famille ' + A.get(l[0]).nom, true) + '<main><p>' + pers(l.length) + ', de la plus âgée à la plus jeune.</p><button class="btn p" data-a="arbrefamille" style="margin:0 0 14px">Voir l’arbre de cette famille</button>' +
+    l.slice(0, max).map(function (i) { return row(i, 'fiche'); }).join('') + (l.length > max ? '<button class="btn" data-a="plusfamille">Afficher la suite (' + (l.length - max) + ')</button>' : '') + '</main>' + bas('gens');
+};
+/* L'ancêtre de la famille qui a le plus de générations sous lui. */
+function aine(l) {
+  var h = hauteurs(), m = l[0];
+  l.forEach(function (i) { if (h.bas(i) > h.bas(m)) m = i; });
+  return m;
+}
+/* Nombre de générations sous une personne, calculé une fois par état de l'arbre. */
+var hautCache = {};
+function hauteurs() {
+  if (hautCache.ix === A.ix()) return hautCache.h;
+  var memo = {};
+  function bas1(d) {
+    var file = [d];
+    while (file.length) {
+      var i = file[file.length - 1], e = A.children(i), reste = e.filter(function (x) { return memo[x] === undefined; });
+      if (memo[i] === undefined && reste.length && file.length < 1000) { file = file.concat(reste); continue; }
+      memo[i] = e.reduce(function (n, x) { return Math.max(n, (memo[x] || 0) + 1); }, 0); file.pop();
+    }
+    return memo[d];
+  }
+  hautCache = { ix: A.ix(), h: { bas: function (i) { return memo[i] === undefined ? bas1(i) : memo[i]; } } };
+  return hautCache.h;
+}
+V.ajout = function (c) {
+  if (!connu()) return rien('Ajouter un membre', true, 'gens');
+  if (!c.de || !A.get(c.de)) c.de = moi;
+  c.de = A.resolve(c.de);
+  if (c.change) return tete('De qui est-il proche ?', true) + '<main><p>Choisissez la personne à qui le nouveau membre est relié.</p>' + chercheur(c, 'proche') + '</main>';
+  var m = c.de === A.resolve(moi), plein = A.parents(c.de).filter(function (i) { return !A.isBlank(i); }).length >= 2;
+  function b(r, t) { return '<button class="btn p" data-a="ajouterpour" data-r="' + r + '">' + t + '</button>'; }
+  return tete('Ajouter un membre', true) + '<main><div class="box"><h2>Le nouveau membre est un proche de</h2>' + row(c.de, 'fiche') + '<button class="btn" data-a="autreproche" style="margin:0">Choisir une autre personne</button></div>' +
+    '<div class="box"><h2>' + (m ? 'Qui est-ce pour vous ?' : 'Qui est-ce pour ' + esc(A.get(c.de).prenom || 'cette personne') + ' ?') + '</h2><div class="add">' + (plein ? '' : b('parent', 'Un parent')) + b('fratrie', 'Un frère, une sœur') + b('enfant', 'Un enfant') + b('conjoint', 'Un conjoint') + '</div>' +
+    '<p class="soft" style="margin:12px 0 0">Pour un cousin, un oncle ou un neveu, choisissez d’abord son parent, puis ajoutez son enfant ou son frère.</p></div></main>' + bas('gens');
+};
+function barres(l) {
+  var max = l.reduce(function (n, x) { return Math.max(n, x[1]); }, 1);
+  return '<div class="barres">' + l.map(function (x) { return '<span>' + esc(x[0]) + '</span><div><i style="width:' + Math.round(x[1] / max * 82) + '%"></i>' + x[1] + '</div>'; }).join('') + '</div>';
+}
+function boite(t, h) { return h ? '<div class="box"><h2>' + t + '</h2>' + h + '</div>' : ''; }
+function generations(l) { var h = hauteurs(); return l.length ? 1 + A.all().reduce(function (n, i) { return Math.max(n, h.bas(i)); }, 0) : 0; }
+function age(p) {
+  if (!p.dn || p.dn.length < 10) return null;
+  var n = new Date(), a = n.getFullYear() - p.dn.slice(0, 4), m = (n.getMonth() + 1) * 100 + n.getDate();
+  return m < +(p.dn.slice(5, 7) + p.dn.slice(8, 10)) ? a - 1 : a;
+}
+V.stats = function () {
+  var l = vrais(); if (!l.length) return rien('Statistiques', true, 'rapports');
+  var h = 0, f = 0, d = 0, ph = 0, dec = {};
+  l.forEach(function (i) { var p = A.get(i); if (p.sexe === 'H') h++; if (p.sexe === 'F') f++; if (p.dd) d++; if (p.photo > 0) ph++; if (p.dn) { var k = Math.floor(p.dn.slice(0, 4) / 10) * 10; dec[k] = (dec[k] || 0) + 1; } });
+  function ch(n, t) { return '<div class="chiffre"><b>' + n + '</b><span>' + t + '</span></div>'; }
+  function dix(x) { return x.slice(0, 10).map(function (y) { return [y.t, y.l.length]; }); }
+  var noms = compter(l, function (p) { return p.nom; }), lieux = compter(l, function (p) { return p.ln; }), ks = Object.keys(dec).sort();
+  return tete('Statistiques', true) + '<main><div class="chiffres">' + ch(l.length, l.length > 1 ? 'membres' : 'membre') + ch(generations(l), 'générations') + ch(noms.length, noms.length > 1 ? 'familles' : 'famille') + ch(l.length - d, 'en vie') + ch(d, d > 1 ? 'décédés' : 'décédé') + ch(ph, 'avec une photo') + '</div>' +
+    boite('Hommes et femmes', barres([['Hommes', h], ['Femmes', f]].concat(l.length - h - f ? [['Non précisé', l.length - h - f]] : []))) +
+    boite('Naissances par période', ks.length ? barres(ks.map(function (k) { return ['Années ' + k, dec[k]]; })) : '') +
+    boite('Noms les plus portés', noms.length ? barres(dix(noms)) : '') + boite('Lieux de naissance', lieux.length ? barres(dix(lieux)) : '') + '</main>' + bas('rapports');
+};
+function manque(i) {
+  var p = A.get(i), m = [];
+  if (!p.dn) m.push('date de naissance'); if (!p.ln) m.push('lieu de naissance'); if (!A.parents(i).filter(function (x) { return !A.isBlank(x); }).length) m.push('parents');
+  return m;
+}
+function anniversaires(l) {
+  var n = new Date(), j0 = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  return l.filter(function (i) { var p = A.get(i); return !p.dd && p.dn && p.dn.length === 10; }).map(function (i) {
+    var s = A.get(i).dn.split('-'), d = new Date(n.getFullYear(), s[1] - 1, +s[2]);
+    if (d < j0) d = new Date(n.getFullYear() + 1, s[1] - 1, +s[2]);
+    return { i: i, j: Math.round((d - j0) / 864e5), a: d.getFullYear() - s[0] };
+  }).filter(function (x) { return x.j <= 60 && x.a > 0; }).sort(function (a, b) { return a.j - b.j; });
+}
+V.rapports = function (c) {
+  var l = vrais(); if (!l.length) return rien('Rapports', false, 'rapports');
+  var nes = l.filter(function (i) { return A.get(i).dn; }).sort(naissance), v = nes.filter(function (i) { return !A.get(i).dd; }), an = anniversaires(l);
+  var inc = l.map(function (i) { return { i: i, m: manque(i) }; }).filter(function (x) { return x.m.length; }).sort(function (a, b) { return b.m.length - a.m.length; }), max = c.max || 10;
+  return tete('Rapports') + '<main>' + boite('Rapport de famille', '<p>L’arbre compte <b>' + pers(l.length) + '</b> sur <b>' + generations(l) + ' génération(s)</b>. ' + (l.length - inc.length) + ' fiche(s) complète(s), ' + inc.length + ' à compléter.</p>' +
+      '<div class="add"><button class="btn" data-a="stats">Voir les statistiques</button>' + (EL || WEB ? '<button class="btn p" data-a="imprimer">Imprimer ou garder en PDF</button>' : '') + '</div>') +
+    boite('Repères', (nes.length ? '<h3 style="margin-top:0">Naissance la plus ancienne</h3>' + row(nes[0], 'fiche', date(A.get(nes[0]).dn)) : '') + (v.length ? '<h3>Doyen ou doyenne</h3>' + row(v[0], 'fiche', date(A.get(v[0]).dn) + (age(A.get(v[0])) === null ? '' : ' · ' + age(A.get(v[0])) + ' ans')) + '<h3>Dernière naissance</h3>' + row(nes[nes.length - 1], 'fiche', date(A.get(nes[nes.length - 1]).dn)) : '')) +
+    boite('Anniversaires à venir', an.slice(0, 10).map(function (x) { return row(x.i, 'fiche', (x.j === 0 ? 'Aujourd’hui' : x.j === 1 ? 'Demain' : 'Dans ' + x.j + ' jours') + ' · ' + x.a + ' ans'); }).join('')) +
+    boite('Fiches à compléter (' + inc.length + ')', inc.length ? inc.slice(0, max).map(function (x) { return row(x.i, 'fiche', 'Manque : ' + x.m.join(', ')); }).join('') + (inc.length > max ? '<button class="btn" data-a="plusrapport">Afficher la suite (' + (inc.length - max) + ')</button>' : '') : '<p class="soft" style="margin:0">Toutes les fiches sont complètes.</p>') + '</main>' + bas('rapports');
+};
+function imprimer() {
+  var l = vrais().sort(function (a, b) { a = A.get(a); b = A.get(b); return a.nom.localeCompare(b.nom, 'fr') || a.prenom.localeCompare(b.prenom, 'fr'); }), e = $('#papier');
+  if (!e) { e = document.createElement('div'); e.id = 'papier'; document.body.appendChild(e); }
+  e.innerHTML = '<h1>' + APPLI + '</h1><p>' + pers(l.length) + ', ' + generations(l) + ' génération(s). Le ' + new Date().toLocaleDateString('fr-FR') + '.</p><table><thead><tr><th>Nom</th><th>Naissance</th><th>Décès</th><th>Parents</th><th>Conjoint</th></tr></thead><tbody>' + l.map(function (i) {
+    var p = A.get(i), n = function (x) { return esc(x.filter(function (y) { return !A.isBlank(y); }).map(nom).join(', ')); };
+    return '<tr><td><b>' + esc(p.nom) + '</b> ' + esc(p.prenom) + '</td><td>' + esc([date(p.dn), p.ln].filter(Boolean).join(', ')) + '</td><td>' + (p.dd ? esc(date(p.dc)) || 'Oui' : '') + '</td><td>' + n(A.parents(i)) + '</td><td>' + n(A.spouses(i)) + '</td></tr>';
+  }).join('') + '</tbody></table>';
+  window.print();
+}
+
 /* ---- partage ---- */
+function un(m, b) { return '<div class="row"><span style="flex:1;min-width:0"><b>' + esc(m.nom) + '</b><small style="overflow-wrap:anywhere">' + esc(m.email) + '</small></span></div><div class="add" style="margin-bottom:16px">' + b + '</div>'; }
+function bt(m, e, t, c) { return '<button class="btn ' + c + '" data-a="decider" data-id="' + esc(m.uid) + '" data-e="' + e + '">' + t + '</button>'; }
+function demandes() { return EL && admin() ? T.membres().filter(function (m) { return m.etat === 'attente'; }) : []; }
+var dupCache = {};
+function doublons() {
+  var k = JSON.stringify(ignores);
+  if (dupCache.ix !== A.ix() || dupCache.k !== k) dupCache = { ix: A.ix(), k: k, d: A.duplicates(ignores) };
+  return EL ? dupCache.d.filter(function (x) { return peut(x[0]) && peut(x[1]); }) : dupCache.d;
+}
+V.alertes = function () {
+  var at = demandes(), d = doublons();
+  return tete('Notifications', pile.length > 1) + '<main>' +
+    (at.length ? '<div class="box"><h2>Demandes d’accès (' + at.length + ')</h2><p class="soft">Acceptez seulement les personnes que vous connaissez : elles verront toutes les fiches.</p>' + at.map(function (m) { return un(m, bt(m, 'ok', 'Accepter', 'p') + bt(m, 'refuse', 'Refuser', '')); }).join('') + '</div>' : '') +
+    (d.length ? '<div class="box"><h2>Doublons possibles (' + d.length + ')</h2><p class="soft">La même personne a peut-être été inscrite deux fois.</p>' + d.slice(0, 20).map(function (x) {
+      return row(x[0], 'fiche', detail(x[0])) + row(x[1], 'fiche', detail(x[1])) + '<div class="add" style="margin-bottom:18px"><button class="btn p" data-a="fusdup" data-x="' + x[0] + '" data-y="' + x[1] + '">Même personne</button><button class="btn" data-a="pasdup" data-x="' + x[0] + '" data-y="' + x[1] + '">Deux personnes</button></div>';
+    }).join('') + '</div>' : '') +
+    (at.length || d.length ? '' : '<div class="box centre"><h2>Rien de nouveau</h2><p class="soft" style="margin:0">Les ' + (EL && admin() ? 'demandes d’accès et les ' : '') + 'doublons possibles s’afficheront ici.</p></div>') + '</main>' + bas('');
+};
 function comptes() {
-  var l = T.membres(), at = l.filter(function (m) { return m.etat === 'attente'; }), ok = l.filter(function (m) { return m.etat === 'ok' && !m.moi; }), non = l.filter(function (m) { return m.etat === 'refuse'; });
-  function un(m, b) { return '<div class="row"><span style="flex:1;min-width:0"><b>' + esc(m.nom) + '</b><small style="overflow-wrap:anywhere">' + esc(m.email) + '</small></span></div><div class="add" style="margin-bottom:16px">' + b + '</div>'; }
-  function bt(m, e, t, c) { return '<button class="btn ' + c + '" data-a="decider" data-id="' + esc(m.uid) + '" data-e="' + e + '">' + t + '</button>'; }
-  return '<div class="box"><h2>Demandes d’accès (' + at.length + ')</h2>' + (at.length ? '<p class="soft">Acceptez seulement les personnes que vous connaissez : elles verront toutes les fiches.</p>' + at.map(function (m) { return un(m, bt(m, 'ok', 'Accepter', 'p') + bt(m, 'refuse', 'Refuser', '')); }).join('') : '<p class="soft">Aucune demande en attente.</p>') + '</div>' +
-    (ok.length ? '<div class="box"><h2>Personnes acceptées (' + ok.length + ')</h2>' + ok.map(function (m) { return un(m, bt(m, 'refuse', 'Retirer l’accès', 'bad')); }).join('') + '</div>' : '') +
+  var l = T.membres(), ok = l.filter(function (m) { return m.etat === 'ok' && !m.moi; }), non = l.filter(function (m) { return m.etat === 'refuse'; });
+  return (ok.length ? '<div class="box"><h2>Personnes acceptées (' + ok.length + ')</h2>' + ok.map(function (m) { return un(m, bt(m, 'refuse', 'Retirer l’accès', 'bad')); }).join('') + '</div>' : '') +
     (non.length ? '<div class="box"><h2>Accès refusés (' + non.length + ')</h2>' + non.map(function (m) { return un(m, bt(m, 'ok', 'Accepter', '')); }).join('') + '</div>' : '');
 }
-function partEnLigne(doublons) {
-  return tete('Partager') + '<main>' + (admin() ? comptes() : '') + doublons +
+function partEnLigne() {
+  return tete('Réglages et partage', pile.length > 1) + '<main>' +
     '<div class="box"><h2>Inviter un proche</h2><p>Envoyez-lui le lien. Il crée son compte, puis l’administrateur l’accepte.</p><button class="btn p" data-a="inviter">Envoyer le lien</button></div>' +
-    '<div class="box"><h2>Garder une copie</h2><p>Le fichier contient toutes les fiches et les photos déjà affichées sur cet appareil. Ne l’envoyez qu’à des personnes de confiance.</p><button class="btn" data-a="copie">Enregistrer une copie</button>' + (admin() ? '<button class="btn" data-a="importer">Ajouter une copie à l’arbre</button>' : '') + '</div>' +
-    '<div class="box"><h2>Mon compte</h2><p style="overflow-wrap:anywhere">' + esc(T.compte()) + '</p>' + (moi && A.get(moi) ? row(A.resolve(moi), 'fiche', detail(A.resolve(moi))) : '') + '<button class="btn" data-a="changer">Changer de fiche</button><button class="btn bad" data-a="sortir">Me déconnecter</button></div>' + SIGNATURE + '</main>' + bas('part');
+    '<div class="box"><h2>Garder une copie</h2><p>Le fichier contient toutes les fiches et les photos déjà affichées sur cet appareil. Ne l’envoyez qu’à des personnes de confiance.</p><button class="btn" data-a="copie">Enregistrer une copie</button>' + (admin() ? '<button class="btn" data-a="importer">Ajouter une copie à l’arbre</button>' : '') + '</div>' + (admin() ? comptes() : '') +
+    '<div class="box"><h2>Mon compte</h2><p style="overflow-wrap:anywhere">' + esc(T.compte()) + '</p>' + (moi && A.get(moi) ? row(A.resolve(moi), 'fiche', detail(A.resolve(moi))) : '') + '<button class="btn" data-a="changer">Changer de fiche</button><button class="btn bad" data-a="sortir">Me déconnecter</button></div>' + SIGNATURE + '</main>' + bas('');
 }
 V.part = function () {
-  var d = A.duplicates(ignores);
-  if (EL) d = d.filter(function (x) { return peut(x[0]) && peut(x[1]); });
-  var doublons = (d.length ? '<div class="box"><h2>Doublons possibles (' + d.length + ')</h2><p class="soft">La même personne a peut-être été inscrite sur deux téléphones.</p>' + d.slice(0, 20).map(function (x) {
-      return row(x[0], 'fiche', detail(x[0])) + row(x[1], 'fiche', detail(x[1])) + '<div class="add" style="margin-bottom:18px"><button class="btn p" data-a="fusdup" data-x="' + x[0] + '" data-y="' + x[1] + '">Même personne</button><button class="btn" data-a="pasdup" data-x="' + x[0] + '" data-y="' + x[1] + '">Deux personnes</button></div>';
-    }).join('') + '</div>' : '');
-  if (EL) return partEnLigne(doublons);
-  return tete('Partager') + '<main>' + doublons +
+  if (EL) return partEnLigne();
+  return tete('Réglages et partage', pile.length > 1) + '<main>' +
     '<div class="box"><h2>Envoyer mon arbre</h2><p>' + (WEB ? 'Enregistrez le fichier, puis joignez-le à un message WhatsApp ou à un e-mail. Votre proche' : 'Envoyez le fichier à un proche, par WhatsApp ou e-mail par exemple. Il') + ' l’ajoute à son arbre avec le bouton «&nbsp;Ajouter un arbre reçu&nbsp;».</p><p class="soft">Le fichier contient toutes les fiches, les dates et les photos. Ne l’envoyez qu’à des personnes de confiance.</p><button class="btn p" data-a="envoyer">' + (WEB ? 'Enregistrer le fichier' : 'Envoyer') + '</button></div>' +
     '<div class="box"><h2>Ajouter un arbre reçu</h2><p>Les nouvelles fiches rejoignent les vôtres. Si une fiche a changé des deux côtés, la modification la plus récente est gardée.</p><button class="btn p" data-a="importer">Choisir le fichier reçu</button></div>' +
     '<div class="box"><h2>Garder une copie</h2><p>' + (WEB ? 'Le navigateur peut effacer les fiches de cette version d’essai. Une copie permet de les retrouver.' : 'Si vous perdez ce téléphone ou désinstallez l’appli, seule une copie permet de retrouver l’arbre.') + '</p><button class="btn" data-a="copie">Enregistrer une copie</button></div>' +
-    '<div class="box"><h2>Sur ce téléphone, vous êtes</h2>' + row(A.resolve(moi), 'fiche', detail(A.resolve(moi))) + '<button class="btn" data-a="changer">Changer</button></div>' + SIGNATURE + '</main>' + bas('part');
+    (connu() ? '<div class="box"><h2>Sur ce téléphone, vous êtes</h2>' + row(A.resolve(moi), 'fiche', detail(A.resolve(moi))) + '<button class="btn" data-a="changer">Changer</button></div>' : '') + SIGNATURE + '</main>' + bas('');
 };
 function detail(id) { var p = A.get(id), ps = A.parents(id).filter(function (i) { return !A.isBlank(i); }); return [date(p.dn), p.ln, ps.length ? 'enfant de ' + ps.map(nom).join(' et ') : ''].filter(Boolean).join(' · ') || 'Aucun détail'; }
 function fusionner(a, b) {
@@ -343,9 +462,9 @@ function recevoir(txt) {
     var rate = 0;
     Object.keys(r.photos).forEach(function (i) { if (!T.enregistrerPhoto(i, r.photos[i])) rate++; });
     garder();
-    var d = A.duplicates(ignores).length;
+    var d = doublons().length;
     toast(r.added + ' fiche(s) ajoutée(s), ' + r.updated + ' mise(s) à jour.' + (d ? ' ' + d + ' doublon(s) possible(s) à vérifier.' : '') + (rate ? ' ' + rate + ' photo(s) non enregistrée(s).' : ''));
-    racine(!moi || !A.get(moi) ? 'qui' : d ? 'part' : 'arbre');
+    racine(!connu() ? 'qui' : d ? 'alertes' : 'arbre');
   });
 }
 window.fichierRecu = function () { var t = T.recu(); if (t) recevoir(t); };
@@ -357,7 +476,6 @@ window.arbreRecu = function (db, fiche) {
   var c = pile[pile.length - 1], v = $('#vue'), x = v && v.scrollLeft, y = v && v.scrollTop, n = A.all().length;
   A = new window.Arbre(db); moi = fiche;
   if (c.v === 'form') return;
-  if (c.v === 'accueil' && A.all().length) { racine(moi && A.get(moi) ? 'arbre' : 'qui'); return; }
   if (c.v === 'qui' && pile.length === 1 && moi && A.get(moi)) { racine('arbre'); return; }
   if (document.activeElement && document.activeElement.dataset.q) { $('#liste').innerHTML = liste(c, document.activeElement.dataset.q); return; }
   if (c.v === 'choisir') return;
@@ -476,7 +594,20 @@ function visibles() {
 var X = {
   retour: function () { window.retour(); }, fermer: fermer,
   oui: function () { var f = modalOui; fermer(); if (f) f(); },
-  onglet: function (d) { racine(d.v); },
+  onglet: function (d) { if (d.v === 'arbre' && !connu()) X.commencer(); else racine(d.v); },
+  commencer: function () { if (connu()) racine('arbre'); else if (vrais().length) aller({ v: 'qui' }); else X.inscrire(); },
+  infos: function () { if (connu()) aller({ v: 'fiche', id: A.resolve(moi) }); else X.commencer(); },
+  membre: function () { if (connu()) aller({ v: 'ajout' }); else X.commencer(); },
+  familles: function () { aller({ v: 'familles' }); }, stats: function () { aller({ v: 'stats' }); },
+  reglages: function () { aller({ v: 'part' }); }, alertes: function () { aller({ v: 'alertes' }); },
+  famille: function (d) { aller({ v: 'famille', k: d.k }); },
+  arbrefamille: function (d, c) { arbre.foc = c.aine; arbre.racine = ''; arbre.mode = 'bas'; racine('arbre'); },
+  plusfamille: function (d, c) { retenir(); c.max = (c.max || 100) + 200; dessiner(); },
+  plusrapport: function (d, c) { retenir(); c.max = (c.max || 10) + 50; dessiner(); },
+  ajouterpour: function (d, c) { ouvrirForm({ r: d.r, de: c.de }); },
+  autreproche: function (d, c) { c.y = 0; aller({ v: 'ajout', de: c.de, change: 1 }); },
+  proche: function (d) { pile.pop(); pile[pile.length - 1].de = d.id; dessiner(); },
+  imprimer: imprimer,
   inscrire: function () { ouvrirForm({ moi: true }); },
   fiche: function (d) { aller({ v: 'fiche', id: d.id }); },
   modifier: function (d) { ouvrirForm({ id: d.id }); },
@@ -529,7 +660,7 @@ var X = {
   },
   supprimer: function (d, c) {
     confirmer('Supprimer ' + nom(c.id) + ' ?', 'La fiche et ses liens disparaissent. ' + (EL ? 'Elle disparaît pour toute la famille.' : 'Elle disparaîtra aussi chez les proches à qui vous enverrez l’arbre.'), 'Supprimer', function () {
-      A.remove(c.id); garder(); pile.pop(); if (!pile.length) pile = [{ v: 'arbre' }]; dessiner(); toast('Fiche supprimée.');
+      A.remove(c.id); garder(); pile.pop(); if (!pile.length) pile = [{ v: 'accueil' }]; dessiner(); toast('Fiche supprimée.');
     }, true);
   },
   fusion: function (d, c) { aller({ v: 'choisir', fusion: c.id, exclu: [c.id] }); },
@@ -568,6 +699,6 @@ if (!s) {
 }
 A = new window.Arbre(s.db || O.vide());
 moi = s.moi || ''; ignores = s.ignores || {};
-racine(moi && A.get(moi) ? 'arbre' : A.all().length ? 'qui' : 'accueil');
+racine('accueil');
 window.fichierRecu();
 })();
