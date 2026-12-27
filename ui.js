@@ -113,10 +113,9 @@ function dessiner() {
 }
 
 V.accueil = function () {
-  return tete(APPLI) + '<main style="display:flex;flex-direction:column"><div class="intro"><h2>Retrouvez toute votre famille, génération après génération.</h2>' +
-    '<p>Commencez par votre fiche, puis ajoutez vos parents, vos frères et sœurs, vos enfants. Les cousins et les neveux se trouvent tout seuls.</p>' +
+  return window.Accueil('<h1>' + APPLI + '</h1><p>Commencez par votre fiche, puis ajoutez vos proches. Les cousins et les neveux se trouvent tout seuls.</p>' +
     '<button class="btn p" data-a="inscrire">Créer ma fiche</button>' + (admin() ? '<button class="btn" data-a="importer">' + (EL ? 'Reprendre une copie de l’arbre' : 'J’ai reçu l’arbre d’un proche') + '</button>' : '') +
-    '<p class="soft" style="margin-top:16px">' + (EL ? 'Vos fiches sont gardées en ligne. Seules les personnes acceptées par l’administrateur les voient.' : WEB ? 'Version d’essai. Vos fiches restent dans ce navigateur, sur cet appareil. Il peut les effacer : ne comptez pas encore dessus pour garder votre arbre.' : 'Tout reste dans ce téléphone. Rien n’est envoyé sans vous.') + '</p>' + SIGNATURE + '</div></main>';
+    '<p class="soft" style="margin-top:14px">' + (EL ? 'Vos fiches sont gardées en ligne. Seules les personnes acceptées par l’administrateur les voient.' : WEB ? 'Version d’essai. Vos fiches restent dans ce navigateur, sur cet appareil. Il peut les effacer : ne comptez pas encore dessus pour garder votre arbre.' : 'Tout reste dans ce téléphone. Rien n’est envoyé sans vous.') + '</p>');
 };
 V.qui = function (c) {
   return tete('Qui êtes-vous ?', pile.length > 1) + '<main><p>Touchez votre nom si vous êtes déjà dans l’arbre.</p>' + chercheur(c, 'cestmoi') +

@@ -245,15 +245,14 @@ function lancer() {
   if (lancee) return;
   lancee = true;
   const s = document.createElement('script');
-  s.src = 'ui.js'; s.onload = montrer;
+  s.src = 'ui.js' + (document.currentVersion || ''); s.onload = montrer;
   document.body.appendChild(s);
 }
 
 /* ---- comptes ---- */
 const boutonSortir = '<button class="btn" data-c="sortir">Changer de compte</button>';
 function ecran(h) {
-  $('#app').innerHTML = '<header><h1>' + APPLI + '</h1></header><main style="display:flex;flex-direction:column"><div class="intro">' + h +
-    '<p class="sign">' + APPLI + '<br>Créée par <b>Abdoul Nasser Boubacar Oumborik</b></p></div></main>';
+  $('#app').innerHTML = window.Accueil(h);
 }
 const champ = (id, t, type, ac) => '<label class="f">' + t + '<input type="' + type + '" id="' + id + '" autocomplete="' + ac + '" maxlength="120"' + (type === 'email' ? ' autocapitalize="none"' : '') + '></label>';
 function connexion(mode) {
@@ -261,8 +260,8 @@ function connexion(mode) {
   ecran((mode ? '<h2>' + (n ? 'Créer mon compte' : 'Me connecter') + '</h2><form id="compte">' + (n ? champ('cnom', 'Prénom et nom', 'text', 'name') : '') + champ('cmail', 'Adresse e-mail', 'email', 'email') +
     champ('cpass', n ? 'Mot de passe (8 caractères au moins)' : 'Mot de passe', 'password', n ? 'new-password' : 'current-password') + '<p class="err" id="cerr" role="alert"></p><button class="btn p" type="submit">' + (n ? 'Créer mon compte' : 'Me connecter') + '</button></form>' +
     (n ? '' : '<button class="btn" data-c="oubli">Mot de passe oublié</button>') + '<button class="btn" data-c="debut">Retour</button>'
-    : '<h2>Retrouvez toute votre famille, génération après génération.</h2><p>Connectez-vous pour voir l’arbre commun. Seules les personnes acceptées par l’administrateur voient les fiches.</p><p class="err" id="cerr" role="alert"></p>' +
-    '<button class="btn p" data-c="google">Continuer avec Google</button><button class="btn" data-c="entrer">Me connecter avec un e-mail</button><button class="btn" data-c="creer">Créer un compte avec un e-mail</button>'));
+    : '<h1>' + APPLI + '</h1><p>Retrouvez toute votre famille, génération après génération. Seules les personnes acceptées voient les fiches.</p><p class="err" id="cerr" role="alert"></p>' +
+    '<button class="btn p" data-c="google">Continuer avec Google</button><div class="add"><button class="btn" data-c="entrer">Me connecter avec un e‑mail</button><button class="btn" data-c="creer">Créer un compte avec un e‑mail</button></div>'));
 }
 const MSG = {
   'auth/invalid-credential': 'L’adresse ou le mot de passe est incorrect.', 'auth/user-not-found': 'L’adresse ou le mot de passe est incorrect.', 'auth/wrong-password': 'L’adresse ou le mot de passe est incorrect.',
