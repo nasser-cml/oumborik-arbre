@@ -255,14 +255,23 @@ function ecran(h) {
   $('#app').innerHTML = window.Accueil(h);
 }
 const champ = (id, t, type, ac) => '<label class="f">' + t + '<input type="' + type + '" id="' + id + '" autocomplete="' + ac + '" maxlength="120"' + (type === 'email' ? ' autocapitalize="none"' : '') + '></label>';
+const maison = () => { $('#app').innerHTML = window.Accueil.maison({}); };
 function connexion(mode) {
   const n = mode === 'creer';
   ecran((mode ? '<h2>' + (n ? 'Créer mon compte' : 'Me connecter') + '</h2><form id="compte">' + (n ? champ('cnom', 'Prénom et nom', 'text', 'name') : '') + champ('cmail', 'Adresse e-mail', 'email', 'email') +
     champ('cpass', n ? 'Mot de passe (8 caractères au moins)' : 'Mot de passe', 'password', n ? 'new-password' : 'current-password') + '<p class="err" id="cerr" role="alert"></p><button class="btn p" type="submit">' + (n ? 'Créer mon compte' : 'Me connecter') + '</button></form>' +
     (n ? '' : '<button class="btn" data-c="oubli">Mot de passe oublié</button>') + '<button class="btn" data-c="debut">Retour</button>'
-    : '<h1>' + APPLI + '</h1><p>Retrouvez toute votre famille, génération après génération. Seules les personnes acceptées voient les fiches.</p><p class="err" id="cerr" role="alert"></p>' +
-    '<button class="btn p" data-c="google">Continuer avec Google</button><div class="add"><button class="btn" data-c="entrer">Me connecter avec un e‑mail</button><button class="btn" data-c="creer">Créer un compte avec un e‑mail</button></div>'));
+    : '<h2>Connectez-vous pour ouvrir l’arbre</h2><p>Seules les personnes acceptées par l’administrateur voient les fiches.</p><p class="err" id="cerr" role="alert"></p>' +
+    '<button class="btn p" data-c="google">Continuer avec Google</button><div class="add"><button class="btn" data-c="entrer">Me connecter avec un e‑mail</button><button class="btn" data-c="creer">Créer un compte avec un e‑mail</button></div><button class="btn" data-c="maison">Retour à l’accueil</button>'));
 }
+/* Sans compte ouvert, l'accueil et « À propos » se lisent ; tout le reste demande la connexion. */
+document.addEventListener('click', e => {
+  const b = !lancee && e.target.closest('[data-a]');
+  if (!b) return;
+  if (b.dataset.v === 'accueil') maison();
+  else if (b.dataset.v === 'apropos') $('#app').innerHTML = '<header><h1>À propos</h1></header><main>' + window.Accueil.apropos('ligne') + '</main>' + window.Barre('apropos');
+  else connexion();
+});
 const MSG = {
   'auth/invalid-credential': 'L’adresse ou le mot de passe est incorrect.', 'auth/user-not-found': 'L’adresse ou le mot de passe est incorrect.', 'auth/wrong-password': 'L’adresse ou le mot de passe est incorrect.',
   'auth/email-already-in-use': 'Cette adresse a déjà un compte. Touchez Retour, puis « Me connecter ».', 'auth/invalid-email': 'Cette adresse e-mail n’est pas valide.', 'auth/missing-email': 'Écrivez votre adresse e-mail.',
@@ -274,7 +283,7 @@ function souci(e) {
   const z = $('#cerr'); if (z) z.textContent = MSG[e.code] || 'La connexion a échoué. Ouvrez ce lien dans Safari ou Chrome, puis réessayez.';
 }
 const C = {
-  debut: () => connexion(), entrer: () => connexion('entrer'), creer: () => connexion('creer'),
+  maison, debut: () => connexion(), entrer: () => connexion('entrer'), creer: () => connexion('creer'),
   google: () => signInWithPopup(auth, new GoogleAuthProvider()).catch(souci),
   oubli: () => sendPasswordResetEmail(auth, $('#cmail').value.trim()).then(() => { $('#cerr').textContent = 'Un message pour changer le mot de passe est parti, s’il existe un compte à cette adresse. Regardez aussi les indésirables.'; }, souci),
   sortir: () => window.Telephone.sortir(),
@@ -352,6 +361,6 @@ function connexionInitiale() {
   onAuthStateChanged(auth, u => {
     if (u) { if (vu !== u.uid) { vu = u.uid; entrer(u); } }
     else if (vu) location.reload();
-    else connexion();
+    else maison();
   });
 }
